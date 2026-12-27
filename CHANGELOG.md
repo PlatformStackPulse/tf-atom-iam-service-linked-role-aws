@@ -1,6 +1,14 @@
 # Changelog
 
 
+<a name="v1.1.0"></a>
+## [v1.1.0](https://github.com/PlatformStackPulse/Terraform-module-base-template/compare/v1.0.1-fix-service-linked-role-module.7...v1.1.0) (2026-12-27)
+
+### Documentation
+
+- **changelog:** update CHANGELOG.md [skip ci] ([86ab71a](https://github.com/PlatformStackPulse/Terraform-module-base-template/commit/86ab71a6f9bafd37c580398b1a1460fbc4a73fa6))
+
+
 <a name="v1.0.1-fix-service-linked-role-module.7"></a>
 ## [v1.0.1-fix-service-linked-role-module.7](https://github.com/PlatformStackPulse/Terraform-module-base-template/compare/v1.0.0...v1.0.1-fix-service-linked-role-module.7) (2026-12-27)
 
