@@ -1,241 +1,49 @@
 # tf-atom-iam-service-linked-role-aws
 
-Creates a default IAM service-linked role for the supplied `service_name` and exports its `arn`. AWS assigns the name and trust policy. The shared label context controls `enabled`.
+Terraform atom that creates the default IAM service-linked role for one AWS service.
 
-
-## CI Pipeline
-
-When a PR is merged to `main`, all CI checks run automatically. On success, a release is created:
-
-```
-PR merged → CI runs → All pass → Auto-tag (semver) → GitHub Release
-```
-
-| Check | Description | Status |
-|-------|-------------|--------|
-| Format | `terraform fmt -check -recursive` | Must pass |
-| Validate | `terraform validate` on module + examples | Must pass |
-| Lint | TFLint with AWS ruleset (preset "all") | Must pass |
-| Test | `terraform test` with mock providers | Must pass |
-| Security | Trivy IaC scan (HIGH/CRITICAL) | Must pass |
-| Docs | terraform-docs freshness check | Must pass |
-| Commit Lint | Conventional commit format (PR only) | Must pass |
-
-## Quick Start
-
-### Create a New Module
-
-```bash
-# Create repo from template (name MUST follow: terraform-<PROVIDER>-<NAME>)
-gh repo create PlatformStackPulse/terraform-aws-my-module --template PlatformStackPulse/Terraform-module-base-template --public
-
-# Clone
-git clone git@github.com:PlatformStackPulse/terraform-aws-my-module.git
-cd terraform-aws-my-module
-
-# Install tools and hooks
-make dev-setup
-make hooks
-
-# Run all checks
-make all
-```
-
-### Customise the Template
-
-1. Replace the example S3 resources in `main.tf` with your actual resources
-2. Update `variables.tf`, `outputs.tf`, and `versions.tf`
-3. Write tests in `tests/unit/main_test.tftest.hcl`
-4. Update `examples/complete/` with real usage
-5. Update `.github/CODEOWNERS`
-6. Update this `README.md`
-
-See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for detailed instructions.
+AWS defines the role's name, trust policy, and permissions, so the module takes only the service name. The tf-label context supplies tags and the `enabled` toggle; it does not affect the role name.
 
 ## Usage
 
-### From GitHub
-
 ```hcl
-module "this" {
-  source = "github.com/PlatformStackPulse/terraform-aws-my-module?ref=v1.0.0"
+module "service_linked_role" {
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-iam-service-linked-role-aws.git?ref=<version>"
 
-  name        = "my-resource"
+  namespace   = "psp"
   environment = "dev"
-  namespace   = "myorg"
+  name        = "autoscaling"
 
-  tags = {
-    Project = "example"
-    Owner   = "platform-engineering"
-  }
+  service_name = "autoscaling.amazonaws.com"
 }
 ```
 
-### From Terraform Registry
+Do not use `v1.0.0`: it is the empty template and creates nothing. See [examples/complete](examples/complete) for a runnable configuration.
 
-```hcl
-module "this" {
-  source  = "PlatformStackPulse/my-module/aws"
-  version = "~> 1.0"
+## If the role already exists
 
-  name        = "my-resource"
-  environment = "dev"
-  namespace   = "myorg"
+Each account can hold only one default role per service, and AWS often creates it when the service is first used. In that case, import the role instead of creating it:
 
-  tags = {
-    Project = "example"
-    Owner   = "platform-engineering"
-  }
-}
+```bash
+terraform import 'module.service_linked_role.aws_iam_service_linked_role.this[0]' <role-arn>
 ```
 
-## Module Structure
+## Tests
 
-```
-├── main.tf           # Primary resource definitions
-├── variables.tf      # Input variables
-├── outputs.tf        # Output values
-├── versions.tf       # Terraform and provider version constraints
-├── locals.tf         # Local values and naming conventions
-├── data.tf           # Data sources
-├── examples/         # Usage examples for consumers
-│   └── complete/     # Full-featured example
-├── tests/            # Terraform native tests
-│   ├── unit/         # Unit tests with mock providers
-│   └── integration/  # Integration tests (real AWS)
-├── .github/          # GitHub Actions + templates
-├── scripts/          # Automation scripts
-└── Makefile          # Build automation
+```bash
+terraform init -backend=false
+terraform test -test-directory=tests/unit   # or: make test
 ```
 
-## Make Targets
+The tests use a mocked AWS provider and need no credentials. There are no integration tests: applying in a shared account could collide with, or delete, a role that is already in use.
 
-```
-make help              Show all targets
-make init              Initialize the module
-make fmt               Format all Terraform files
-make fmt-check         Check formatting (CI mode)
-make validate          Validate the module
-make lint              Run TFLint
-make test              Run all tests
-make test-unit         Run unit tests only
-make test-integration  Run integration tests
-make security          Run Trivy security scan
-make docs              Generate terraform-docs
-make clean             Remove .terraform dirs
-make all               Run all checks
-make dev-setup         Install development tools
-make hooks             Install pre-commit hooks
-make changelog         Regenerate CHANGELOG.md
-make version           Show current version
-make release           Create version tag (BUMP=patch|minor|major)
-```
-
-## Publishing
-
-### Terraform Registry (Public)
-
-The [Terraform Registry](https://registry.terraform.io) automatically publishes new versions when you create a GitHub Release:
-
-1. **Name your repo** following the convention: `terraform-<PROVIDER>-<NAME>` (e.g., `terraform-aws-vpc`)
-2. **Connect** at [registry.terraform.io/github/create](https://registry.terraform.io/github/create)
-3. **Tag and release** — every semver tag (`v1.0.0`) is auto-published
-
-### Terraform Cloud / Enterprise (Private)
-
-1. Connect your VCS provider in TFC/TFE settings
-2. Create a Module in the private registry pointing to this repo
-3. Semver tags trigger automatic version publication
-
-### JFrog Artifactory
-
-Set these repository variables/secrets in GitHub:
-- `ARTIFACTORY_ENABLED` = `true` (variable)
-- `ARTIFACTORY_URL` — e.g., `https://myorg.jfrog.io/artifactory` (variable)
-- `ARTIFACTORY_REPO` — e.g., `terraform-modules` (variable)
-- `ARTIFACTORY_TOKEN` (secret)
-
-### GitLab Terraform Registry
-
-To publish to GitLab, add a `publish-gitlab` job in `.github/workflows/auto-release.yml` and set:
-- `GITLAB_TOKEN` (secret)
-- `GITLAB_PROJECT_ID` (variable)
-
-## CI/CD Workflows
-
-| Workflow | Trigger | Purpose |
-|----------|---------|---------|
-| `ci.yml` | Push (all branches), PR to main, manual | Format, validate, lint, test, security |
-| `auto-release.yml` | CI passes on main | Auto-tag stable release + GitHub Release + artifacts |
-| `preview-release.yml` | CI passes on feature branch | Create pre-release with branch version |
-| `codeql.yml` | Weekly + push main | SAST security analysis |
-| `dependencies.yml` | Weekly | Check for provider updates |
-| `changelog.yml` | Push main | Auto-update CHANGELOG.md |
-| `version-bump.yml` | Manual | Bump patch/minor/major version |
-
-## Git & Release Strategy
-
-This template follows **Trunk-Based Development with Preview Artifacts**.
-
-### Versioning
-
-All versions follow [Semantic Versioning 2.0.0](https://semver.org/):
-
-| Type | Format | Example | Source |
-|------|--------|---------|--------|
-| Stable | `MAJOR.MINOR.PATCH` | `v1.4.0` | main branch |
-| Preview | `MAJOR.MINOR.PATCH-BRANCH.RUN` | `v1.5.0-feat-add-ecs.12` | feature branch |
-
-### Release Flow
-
-```
-Developer creates feature branch (feat/*, fix/*, feature/*)
-        ↓
-Push triggers CI (format, validate, lint, test, security)
-        ↓
-CI passes → Preview Release created (pre-release tag)
-        ↓
-Other branches/environments can consume preview version
-        ↓
-PR merged to main
-        ↓
-CI runs on main → Auto Release creates stable tag + GitHub Release + artifacts
-```
-
-### Consuming Modules
-
-**Stable release (production):**
-```hcl
-module "this" {
-  source = "github.com/ORG/REPO?ref=v1.4.0"
-}
-```
-
-**Preview release (testing/integration):**
-```hcl
-module "this" {
-  source = "github.com/ORG/REPO?ref=v1.5.0-feat-add-ecs.12"
-}
-```
-
-### Version Bump Rules (Conventional Commits)
-
-| Commit prefix | Bump | Example |
-|---------------|------|---------|
-| `feat!:` or `BREAKING CHANGE` | Major | `v1.0.0` → `v2.0.0` |
-| `feat:` | Minor | `v1.4.0` → `v1.5.0` |
-| `fix:`, `docs:`, `chore:`, etc. | Patch | `v1.4.0` → `v1.4.1` |
-
-## Pre-Commit Hooks
-
-Installed via `make hooks`. Runs on every commit:
-
-- `terraform_fmt` — Format check
-- `terraform_validate` — Syntax validation
-- `terraform_tflint` — Linting with AWS rules
-- `terraform_docs` — Auto-generate documentation
-- `terraform_trivy` — Security scanning (HIGH/CRITICAL)
-- `gitlint` — Conventional commit message validation
+| Test | Checks |
+|------|--------|
+| `creates_when_enabled` | One role is planned with the given service name and tf-label tags |
+| `disabled_creates_nothing` | No role is planned and the role outputs are null |
+| `accepts_multi_label_service_name` | Names such as `dynamodb.application-autoscaling.amazonaws.com` are valid |
+| `rejects_short_service_name` | A bare name such as `autoscaling` is rejected |
+| `rejects_other_domains` | Names outside `amazonaws.com` are rejected |
 
 ## Module Documentation
 
@@ -249,7 +57,9 @@ Installed via `make hooks`. Runs on every commit:
 
 ### Providers
 
-No providers.
+| Name | Version |
+|------|---------|
+| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 5.0.0 |
 
 ### Modules
 
@@ -259,12 +69,15 @@ No providers.
 
 ### Resources
 
-No resources.
+| Name | Type |
+|------|------|
+| [aws_iam_service_linked_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_service_linked_role) | resource |
 
 ### Inputs
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_service_name"></a> [service\_name](#input\_service\_name) | Exact service principal published by AWS for its default service-linked role, such as `autoscaling.amazonaws.com`. | `string` | n/a | yes |
 | <a name="input_attributes"></a> [attributes](#input\_attributes) | ID element. Additional attributes (e.g. `workers` or `cluster`) to add to `id`,<br/>in the order they appear in the list. New attributes are appended to the<br/>end of the list. The elements of the list are joined by the `delimiter`<br/>and treated as a single ID element. | `list(string)` | `[]` | no |
 | <a name="input_context"></a> [context](#input\_context) | Single object for setting entire context at once.<br/>See description of individual variables for details.<br/>Leave string and numeric variables as `null` to use default value.<br/>Individual variable settings (non-null) override settings in context object,<br/>except for attributes and tags, which are merged. | <pre>object({<br/>    enabled             = optional(bool, true)<br/>    namespace           = optional(string, null)<br/>    tenant              = optional(string, null)<br/>    environment         = optional(string, null)<br/>    stage               = optional(string, null)<br/>    name                = optional(string, null)<br/>    delimiter           = optional(string, null)<br/>    attributes          = optional(list(string), [])<br/>    tags                = optional(map(string), {})<br/>    label_order         = optional(list(string), null)<br/>    regex_replace_chars = optional(string, null)<br/>    id_length_limit     = optional(number, null)<br/>    label_key_case      = optional(string, null)<br/>    label_value_case    = optional(string, null)<br/>    labels_as_tags      = optional(set(string), null)<br/>    descriptor_formats = optional(map(object({<br/>      format = string<br/>      labels = list(string)<br/>    })), {})<br/>  })</pre> | `{}` | no |
 | <a name="input_delimiter"></a> [delimiter](#input\_delimiter) | Delimiter to be used between ID elements.<br/>Defaults to `-` (hyphen). Set to `""` to use no delimiter at all. | `string` | `null` | no |
@@ -287,23 +100,15 @@ No resources.
 
 | Name | Description |
 |------|-------------|
+| <a name="output_arn"></a> [arn](#output\_arn) | ARN of the service-linked role, or null when disabled. |
 | <a name="output_enabled"></a> [enabled](#output\_enabled) | Whether the module is enabled. |
+| <a name="output_name"></a> [name](#output\_name) | Name AWS assigned to the service-linked role, or null when disabled. |
+| <a name="output_service_name"></a> [service\_name](#output\_service\_name) | Service principal the role is linked to, or null when disabled. |
 <!-- END_TF_DOCS -->
-
-## Learning Materials
-
-| Document | Description |
-|----------|-------------|
-| [docs/TERRAFORM_FLAGS.md](docs/TERRAFORM_FLAGS.md) | Terraform CLI flags reference (`-refresh`, `-upgrade`, etc.) |
-| [docs/TFENV.md](docs/TFENV.md) | tfenv version manager guide |
-| [docs/MAKEFILE_ENV.md](docs/MAKEFILE_ENV.md) | Makefile targets and `.env` configuration |
-| [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) | Step-by-step guide to customise this template |
-| [WORKFLOW.md](WORKFLOW.md) | Branching strategy and CI/CD pipeline |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow and guidelines |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow and guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [WORKFLOW.md](WORKFLOW.md). Run `make all` before opening a pull request.
 
 ## Security
 
