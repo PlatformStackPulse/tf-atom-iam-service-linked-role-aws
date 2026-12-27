@@ -8,7 +8,7 @@ AWS defines the role's name, trust policy, and permissions, so the module takes 
 
 ```hcl
 module "service_linked_role" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-iam-service-linked-role-aws.git?ref=<version>"
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-iam-service-linked-role-aws.git?ref=v1.1.0"
 
   namespace   = "psp"
   environment = "dev"
